@@ -16,13 +16,14 @@ jobs:
     env:
       NDK_VERSION: 29.0.14206865
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Unpack our source archive
         run: |
           unzip -q UltraDroid-MateXs2-source.zip -d src
           SRC=$(find src -mindepth 1 -maxdepth 1 -type d | head -1)
           mv "$SRC" repo
+          chmod +x repo/scripts/*.sh repo/gpu/*.sh
           test -f repo/scripts/gpu-sources.sh
 
       - name: Install Android NDK 29
@@ -36,7 +37,7 @@ jobs:
       - name: Fetch Mesa and install Mesa build dependencies
         working-directory: repo
         run: |
-          scripts/gpu-sources.sh libadrenotools mesa
+          bash scripts/gpu-sources.sh libadrenotools mesa
           test -d work/src/mesa
           sudo apt-get update -q
           sudo apt-get install -y -q bison flex glslang-tools pkg-config patch spirv-tools \
@@ -49,9 +50,18 @@ jobs:
       - name: Build Turnip with LTO and the Vulkan shim
         working-directory: repo
         run: |
+          cp scripts/build-gpu.sh /tmp/build-gpu.sh.stock
           sed -i 's/-Dbuildtype=release -Db_ndebug=true /-Dbuildtype=release -Db_ndebug=true -Db_lto=true /' scripts/build-gpu.sh
           grep -n -- '-Db_lto=true' scripts/build-gpu.sh
-          PATH="$HOME/.local/bin:$PATH" PANVK=none scripts/build-gpu.sh driver
+          if PATH="$HOME/.local/bin:$PATH" PANVK=none bash scripts/build-gpu.sh driver; then
+            echo "LTO_BUILT=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::LTO build failed; retrying stock build"
+            cp /tmp/build-gpu.sh.stock scripts/build-gpu.sh
+            rm -rf build/gpu/mesa/build build/gpu/driver
+            PATH="$HOME/.local/bin:$PATH" PANVK=none bash scripts/build-gpu.sh driver
+            echo "LTO_BUILT=false" >> "$GITHUB_ENV"
+          fi
           ls -l build/gpu/driver
           mkdir -p ../out
           cp build/gpu/driver/libvulkan_freedreno.so ../out/
@@ -60,7 +70,7 @@ jobs:
           (cd ../out && sha256sum * > SHA256SUMS.txt)
 
       - name: Upload Turnip test artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: turnip-lto-driver
           path: out/
@@ -73,5 +83,5 @@ jobs:
           gh release create "$TAG" \
             out/libvulkan_freedreno.so out/libidroid_vulkan.so out/LICENSES.txt out/SHA256SUMS.txt \
             --title "Turnip LTO test ${{ github.run_number }}" \
-            --notes "Experimental Turnip built with -Db_lto=true from the pinned Mesa source and iDroid patches. Test artifact only; not a stable release." \
+            --notes "Experimental Turnip built from the pinned Mesa source and iDroid patches (LTO_BUILT=${LTO_BUILT:-true}). Test artifact only; not a stable release." \
             --prerelease
