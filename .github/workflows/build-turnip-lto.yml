@@ -1,4 +1,4 @@
-name: Build Turnip latest Mesa test
+name: Build Turnip A660 alignment tests
 
 on:
   push:
@@ -49,30 +49,63 @@ jobs:
           sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
           python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
 
-      - name: Build Turnip from Mesa main and the Vulkan shim
+      - name: Build vanilla Turnip from Mesa main and the Vulkan shim
         working-directory: repo
         run: |
           PATH="$HOME/.local/bin:$PATH" PANVK=none bash scripts/build-gpu.sh driver
           ls -l build/gpu/driver
           mkdir -p ../out
-          cp build/gpu/driver/libvulkan_freedreno.so ../out/
-          cp build/gpu/driver/libidroid_vulkan.so ../out/
-          cp build/gpu/driver/LICENSES.txt ../out/
-          (cd ../out && sha256sum * > SHA256SUMS.txt)
+          cp build/gpu/driver/libvulkan_freedreno.so ../out/libvulkan_freedreno.so
+          cp build/gpu/driver/libidroid_vulkan.so ../out/libidroid_vulkan.so
+          cp build/gpu/driver/LICENSES.txt ../out/LICENSES.txt
+          (cd ../out && sha256sum libvulkan_freedreno.so libidroid_vulkan.so LICENSES.txt > SHA256SUMS.txt)
 
-      - name: Upload Turnip test artifact
+      - name: Build Adreno 660 alignment variants
+        working-directory: repo
+        run: |
+          cp work/src/mesa/src/freedreno/vulkan/tu_pass.cc /tmp/tu_pass.cc.orig
+          cp work/src/mesa/src/freedreno/vulkan/tu_clear_blit.cc /tmp/tu_clear_blit.cc.orig
+          echo 'IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwojIFNQRFgtTGljZW5zZS1JZGVudGlmaWVyOiBHUEwtMy4wLW9yLWxhdGVyCiIiIkFwcGx5IG9uZSBleHBlcmltZW50YWwgQWRyZW5vIDY2MCBhbGlnbm1lbnQgd29ya2Fyb3VuZCB0byBhIE1lc2EgdHJlZS4KClRoZSB0cmVlIG11c3QgYmUgY2xlYW4gb2YgYW55IGVhcmxpZXIgdmFyaWFudC4gIFRoaXMgaXMgYSBsb2NhbCBleHBlcmltZW50CnNjcmlwdCwgbm90IGEgY2hhbmdlIHRvIHN1Ym1pdCB0byBNZXNhLgoiIiIKaW1wb3J0IGFyZ3BhcnNlCmltcG9ydCBwYXRobGliCmltcG9ydCByZQppbXBvcnQgc3lzCgpPTERfR1JBTlVMQVJJVFkgPSByZS5jb21waWxlKAogICAgciJWS0FQSV9BVFRSIHZvaWQgVktBUElfQ0FMTFxuIgogICAgciJ0dV9HZXRSZW5kZXJBcmVhR3JhbnVsYXJpdHlcKC4qP1xuXH1cblxuIgogICAgciJWS0FQSV9BVFRSIHZvaWQgVktBUElfQ0FMTFxuIgogICAgciJ0dV9HZXRSZW5kZXJpbmdBcmVhR3JhbnVsYXJpdHlLSFJcKC4qP1xuXH1cbiIsCiAgICByZS5TLAopCgoKZGVmIGdyYW51bGFyaXR5X3NvdXJjZShkb3VibGVfZHluYW1pYzogYm9vbCkgLT4gc3RyOgogICAgZHluYW1pY193aWR0aCA9ICJpbmZvLT50aWxlX2FsaWduX3ciCiAgICBkeW5hbWljX2V4dHJhID0gIiIKICAgIGlmIGRvdWJsZV9keW5hbWljOgogICAgICAgIGR5bmFtaWNfd2lkdGggPSAidGlsZV9hbGlnbl93IgogICAgICAgIGR5bmFtaWNfZXh0cmEgPSAiIiIKICAgLyogRHluYW1pYyByZW5kZXJpbmcgZG9lcyBub3QgY2FycnkgdGhlIHJlbmRlciBwYXNzJ3MgYXR0YWNobWVudCBmb3JtYXRzIGhlcmUuICBBCiAgICAqIG9uZS1ieXRlLXBlci1waXhlbCBhdHRhY2htZW50IGNhbiB1c2UgdHdpY2UgdGhlIGJhc2UgdGlsZSB3aWR0aCAodHVfcGFzcy5jYyksIHNvCiAgICAqIHJlcG9ydCBhIHdpZHRoIHRoYXQgYWxzbyBjb3ZlcnMgdGhhdCBjYXNlLgogICAgKi8KICAgdWludDMyX3QgdGlsZV9hbGlnbl93ID0gaW5mby0+dGlsZV9hbGlnbl93OwogICBpZiAodGlsZV9hbGlnbl93ICUgNjQpCiAgICAgIHRpbGVfYWxpZ25fdyAqPSAyOwoiIiIKICAgIHJldHVybiBmIiIiVktBUElfQVRUUiB2b2lkIFZLQVBJX0NBTEwKdHVfR2V0UmVuZGVyQXJlYUdyYW51bGFyaXR5KFZrRGV2aWNlIF9kZXZpY2UsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBWa1JlbmRlclBhc3MgcmVuZGVyUGFzcywKICAgICAgICAgICAgICAgICAgICAgICAgICAgIFZrRXh0ZW50MkQgKnBHcmFudWxhcml0eSkKe3sKICAgVktfRlJPTV9IQU5ETEUodHVfZGV2aWNlLCBkZXZpY2UsIF9kZXZpY2UpOwogICBWS19GUk9NX0hBTkRMRSh0dV9yZW5kZXJfcGFzcywgcGFzcywgcmVuZGVyUGFzcyk7CiAgIGNvbnN0IHN0cnVjdCBmZF9kZXZfaW5mbyAqaW5mbyA9IGRldmljZS0+cGh5c2ljYWxfZGV2aWNlLT5pbmZvOwogICAvKiBnbWVtX2FsaWduX3cvaCBpcyB0aGUgR01FTSBsb2FkL3N0b3JlIGdyYW51bGFyaXR5LCB3aGljaCBvbiBBZHJlbm8gNnh4IGlzIDE2eDQuCiAgICAqIEEgcmVuZGVyIGFyZWEgbmFycm93ZWQgYnkgdGhlIGFwcGxpY2F0aW9uIG11c3QgYWxzbyBub3QgY3V0IHRocm91Z2ggYSBHTUVNIHRpbGU6CiAgICAqIHRoZSBBNjYwJ3MgdGlsZSBpcyA5NiBwaXhlbHMgd2lkZSwgZm9yIGV4YW1wbGUuICBSZXBvcnQgYXQgbGVhc3QgYSB3aG9sZSB0aWxlLgogICAgKi8KICAgcEdyYW51bGFyaXR5LT53aWR0aCA9IE1BWDIoaW5mby0+Z21lbV9hbGlnbl93LCBwYXNzLT50aWxlX2FsaWduX3cpOwogICBwR3JhbnVsYXJpdHktPmhlaWdodCA9IE1BWDIoaW5mby0+Z21lbV9hbGlnbl9oLCBpbmZvLT50aWxlX2FsaWduX2gpOwp9fQoKVktBUElfQVRUUiB2b2lkIFZLQVBJX0NBTEwKdHVfR2V0UmVuZGVyaW5nQXJlYUdyYW51bGFyaXR5S0hSKFZrRGV2aWNlIF9kZXZpY2UsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBjb25zdCBWa1JlbmRlcmluZ0FyZWFJbmZvS0hSICpwUmVuZGVyaW5nQXJlYUluZm8sCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBWa0V4dGVudDJEICpwR3JhbnVsYXJpdHkpCnt7CiAgIFZLX0ZST01fSEFORExFKHR1X2RldmljZSwgZGV2aWNlLCBfZGV2aWNlKTsKICAgY29uc3Qgc3RydWN0IGZkX2Rldl9pbmZvICppbmZvID0gZGV2aWNlLT5waHlzaWNhbF9kZXZpY2UtPmluZm87CntkeW5hbWljX2V4dHJhfSAgIHBHcmFudWxhcml0eS0+d2lkdGggPSBNQVgyKGluZm8tPmdtZW1fYWxpZ25fdywge2R5bmFtaWNfd2lkdGh9KTsKICAgcEdyYW51bGFyaXR5LT5oZWlnaHQgPSBNQVgyKGluZm8tPmdtZW1fYWxpZ25faCwgaW5mby0+dGlsZV9hbGlnbl9oKTsKfX0KIiIiCgoKT0xEX1NUT1JFID0gIiIic3RhdGljIGJvb2wKdHVfYXR0YWNobWVudF9zdG9yZV91bmFsaWduZWQoc3RydWN0IHR1X2NtZF9idWZmZXIgKmNtZCwgdWludDMyX3QgYSkKewogICBzdHJ1Y3QgdHVfcGh5c2ljYWxfZGV2aWNlICpwaHlzX2RldiA9IGNtZC0+ZGV2aWNlLT5waHlzaWNhbF9kZXZpY2U7CiAgIGNvbnN0IHN0cnVjdCB0dV9pbWFnZV92aWV3ICppdmlldyA9IGNtZC0+c3RhdGUuYXR0YWNobWVudHNbYV07CiIiIgoKU1RPUkVfTE9DQUxTID0gIiIic3RhdGljIGJvb2wKdHVfYXR0YWNobWVudF9zdG9yZV91bmFsaWduZWQoc3RydWN0IHR1X2NtZF9idWZmZXIgKmNtZCwgdWludDMyX3QgYSkKewogICBzdHJ1Y3QgdHVfcGh5c2ljYWxfZGV2aWNlICpwaHlzX2RldiA9IGNtZC0+ZGV2aWNlLT5waHlzaWNhbF9kZXZpY2U7CiAgIGNvbnN0IHN0cnVjdCB0dV9pbWFnZV92aWV3ICppdmlldyA9IGNtZC0+c3RhdGUuYXR0YWNobWVudHNbYV07CiAgIC8qIFRoZSBmYXN0IHN0b3JlIHBhdGggd29ya3MgaW4gd2hvbGUgdGlsZXMuICBBNjYwIHRpbGVzIGFyZSA5NiB3aWRlIChhbmQgYQogICAgKiBvbmUtYnl0ZS1wZXItcGl4ZWwgcmVuZGVyIHBhc3MgY2FuIGRvdWJsZSB0aGF0LCBzZWUgdHVfcGFzcy5jYyksIHdpZGVyIHRoYW4gdGhlCiAgICAqIDE2eDQgR01FTSBzdG9yZSBncmFudWxhcml0eS4gIFJhbmdlcyB0aGF0IGludGVyc2VjdCBhIHRpbGUncyBlZGdlcyB1c2UgdGhlIGJsaXQKICAgICogcGF0aCBpbnN0ZWFkLgogICAgKi8KICAgdWludDMyX3QgdGlsZV9hbGlnbl93ID0gcGh5c19kZXYtPmluZm8tPnRpbGVfYWxpZ25fdzsKICAgaWYgKHRpbGVfYWxpZ25fdyAlIDY0KQogICAgICB0aWxlX2FsaWduX3cgKj0gMjsKICAgY29uc3QgdWludDMyX3QgdGlsZV9hbGlnbl9oID0gcGh5c19kZXYtPmluZm8tPnRpbGVfYWxpZ25faDsKIiIiCgpPTERfU1RPUkVfQ0hFQ0sgPSAiIiIgICAgICBpZiAoeDEgJSBwaHlzX2Rldi0+aW5mby0+Z21lbV9hbGlnbl93IHx8CiAgICAgICAgICAoeDIgJSBwaHlzX2Rldi0+aW5mby0+Z21lbV9hbGlnbl93ICYmIHgyICE9IGl2aWV3LT52aWV3LndpZHRoKSB8fAogICAgICAgICAgeTEgJSBwaHlzX2Rldi0+aW5mby0+Z21lbV9hbGlnbl9oIHx8CiAgICAgICAgICAoeTIgJSBwaHlzX2Rldi0+aW5mby0+Z21lbV9hbGlnbl9oICYmIG5lZWRfeTJfYWxpZ24pKQogICAgICAgICByZXR1cm4gdHJ1ZTsKIiIiCgpORVdfU1RPUkVfQ0hFQ0sgPSAiIiIgICAgICBpZiAoeDEgJSB0aWxlX2FsaWduX3cgfHwKICAgICAgICAgICh4MiAlIHRpbGVfYWxpZ25fdyAmJiB4MiAhPSBpdmlldy0+dmlldy53aWR0aCkgfHwKICAgICAgICAgIHkxICUgdGlsZV9hbGlnbl9oIHx8CiAgICAgICAgICAoeTIgJSB0aWxlX2FsaWduX2ggJiYgbmVlZF95Ml9hbGlnbikpCiAgICAgICAgIHJldHVybiB0cnVlOwoiIiIKCgpkZWYgcmVwbGFjZV9vbmNlKHRleHQ6IHN0ciwgb2xkOiBzdHIsIG5ldzogc3RyLCB3aGF0OiBzdHIpIC0+IHN0cjoKICAgIGNvdW50ID0gdGV4dC5jb3VudChvbGQpCiAgICBpZiBjb3VudCAhPSAxOgogICAgICAgIHJhaXNlIFN5c3RlbUV4aXQoZiJ7d2hhdH06IGV4cGVjdGVkIG9uZSBtYXRjaCwgZm91bmQge2NvdW50fSIpCiAgICByZXR1cm4gdGV4dC5yZXBsYWNlKG9sZCwgbmV3LCAxKQoKCmRlZiBtYWluKCkgLT4gTm9uZToKICAgIHBhcnNlciA9IGFyZ3BhcnNlLkFyZ3VtZW50UGFyc2VyKCkKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoInZhcmlhbnQiLCBjaG9pY2VzPSgiZ3Jhbjk2IiwgImdyYW4xOTIiLCAic3RvcmUxOTIiKSkKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoIi0tbWVzYSIsIGRlZmF1bHQ9Indvcmsvc3JjL21lc2EiKQogICAgYXJncyA9IHBhcnNlci5wYXJzZV9hcmdzKCkKICAgIHJvb3QgPSBwYXRobGliLlBhdGgoYXJncy5tZXNhKQogICAgcGFzc19wYXRoID0gcm9vdCAvICJzcmMvZnJlZWRyZW5vL3Z1bGthbi90dV9wYXNzLmNjIgogICAgY2xlYXJfcGF0aCA9IHJvb3QgLyAic3JjL2ZyZWVkcmVuby92dWxrYW4vdHVfY2xlYXJfYmxpdC5jYyIKCiAgICBpZiBhcmdzLnZhcmlhbnQgaW4gKCJncmFuOTYiLCAiZ3JhbjE5MiIpOgogICAgICAgIHRleHQgPSBwYXNzX3BhdGgucmVhZF90ZXh0KCkKICAgICAgICBpZiAiUmVwb3J0IGF0IGxlYXN0IGEgd2hvbGUgdGlsZSIgaW4gdGV4dDoKICAgICAgICAgICAgcmFpc2UgU3lzdGVtRXhpdCgidHVfcGFzcy5jYyBhbHJlYWR5IGNhcnJpZXMgYSB2YXJpYW50IikKICAgICAgICBuZXcgPSBncmFudWxhcml0eV9zb3VyY2UoYXJncy52YXJpYW50ID09ICJncmFuMTkyIikKICAgICAgICBtYXRjaGVzID0gT0xEX0dSQU5VTEFSSVRZLmZpbmRhbGwodGV4dCkKICAgICAgICBpZiBsZW4obWF0Y2hlcykgIT0gMToKICAgICAgICAgICAgcmFpc2UgU3lzdGVtRXhpdChmInR1X3Bhc3MuY2MgZ3JhbnVsYXJpdHk6IGV4cGVjdGVkIG9uZSBtYXRjaCwgZm91bmQge2xlbihtYXRjaGVzKX0iKQogICAgICAgIHBhc3NfcGF0aC53cml0ZV90ZXh0KE9MRF9HUkFOVUxBUklUWS5zdWIobGFtYmRhIF9tYXRjaDogbmV3LCB0ZXh0LCBjb3VudD0xKSkKICAgIGVsc2U6CiAgICAgICAgdGV4dCA9IGNsZWFyX3BhdGgucmVhZF90ZXh0KCkKICAgICAgICBpZiAiVGhlIGZhc3Qgc3RvcmUgcGF0aCB3b3JrcyBpbiB3aG9sZSB0aWxlcyIgaW4gdGV4dDoKICAgICAgICAgICAgcmFpc2UgU3lzdGVtRXhpdCgidHVfY2xlYXJfYmxpdC5jYyBhbHJlYWR5IGNhcnJpZXMgdGhlIHN0b3JlIHZhcmlhbnQiKQogICAgICAgIHRleHQgPSByZXBsYWNlX29uY2UodGV4dCwgT0xEX1NUT1JFLCBTVE9SRV9MT0NBTFMsICJ0dV9jbGVhcl9ibGl0LmNjIHN0b3JlIGZ1bmN0aW9uIikKICAgICAgICBjbGVhcl9wYXRoLndyaXRlX3RleHQocmVwbGFjZV9vbmNlKHRleHQsIE9MRF9TVE9SRV9DSEVDSywgTkVXX1NUT1JFX0NIRUNLLCAidHVfY2xlYXJfYmxpdC5jYyBzdG9yZSBjaGVjayIpKQoKICAgIHByaW50KGYiYXBwbGllZCB7YXJncy52YXJpYW50fSB0byB7cm9vdH0iKQoKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICB0cnk6CiAgICAgICAgbWFpbigpCiAgICBleGNlcHQgKE9TRXJyb3IsIFN5c3RlbUV4aXQpIGFzIGVycm9yOgogICAgICAgIGlmIGlzaW5zdGFuY2UoZXJyb3IsIE9TRXJyb3IpOgogICAgICAgICAgICBwcmludChmImE2NjBfYWxpZ25fcGF0Y2g6IHtlcnJvcn0iLCBmaWxlPXN5cy5zdGRlcnIpCiAgICAgICAgICAgIHJhaXNlIFN5c3RlbUV4aXQoMSkKICAgICAgICByYWlzZQo=' | base64 -d > /tmp/a660_align_patch.py
+          python3 -m py_compile /tmp/a660_align_patch.py
+          for variant in gran96 gran192 store192; do
+            cp /tmp/tu_pass.cc.orig work/src/mesa/src/freedreno/vulkan/tu_pass.cc
+            cp /tmp/tu_clear_blit.cc.orig work/src/mesa/src/freedreno/vulkan/tu_clear_blit.cc
+            python3 /tmp/a660_align_patch.py "$variant"
+            echo "::group::Build $variant"
+            if ! PATH="$HOME/.local/bin:$PATH" PANVK=none bash scripts/build-gpu.sh driver > "/tmp/build-$variant.log" 2>&1; then
+              echo "::error::variant $variant failed"
+              tail -n 120 "/tmp/build-$variant.log" || true
+              for log in build/gpu/mesa/ninja.log build/gpu/mesa/configure.log; do
+                if [ -f "$log" ]; then tail -n 120 "$log"; fi
+              done
+              exit 1
+            fi
+            cp build/gpu/driver/libvulkan_freedreno.so "../out/libvulkan_freedreno_$variant.so"
+            echo "::endgroup::"
+            echo "built $variant"
+          done
+          cp /tmp/tu_pass.cc.orig work/src/mesa/src/freedreno/vulkan/tu_pass.cc
+          cp /tmp/tu_clear_blit.cc.orig work/src/mesa/src/freedreno/vulkan/tu_clear_blit.cc
+          (cd ../out && sha256sum libvulkan_freedreno.so libvulkan_freedreno_gran96.so libvulkan_freedreno_gran192.so libvulkan_freedreno_store192.so libidroid_vulkan.so LICENSES.txt > SHA256SUMS.txt)
+          ls -l ../out
+
+      - name: Upload Turnip A660 test artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: turnip-latest-driver
+          name: turnip-a660-alignment
           path: out/
 
       - name: Publish pre-release with the test libraries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="turnip-latest-${{ github.run_number }}-${{ github.run_attempt }}"
+          TAG="turnip-a660-align-${{ github.run_number }}-${{ github.run_attempt }}"
           gh release create "$TAG" \
-            out/libvulkan_freedreno.so out/libidroid_vulkan.so out/LICENSES.txt out/SHA256SUMS.txt \
-            --title "Turnip latest Mesa test ${{ github.run_number }}" \
-            --notes "Experimental Turnip built from Mesa main f5d813219c2d00367b1a594bc0f5b6e85fdef4e6 and the iDroid Mesa patches. Test artifact only; not a stable release." \
+            out/libvulkan_freedreno.so \
+            out/libvulkan_freedreno_gran96.so \
+            out/libvulkan_freedreno_gran192.so \
+            out/libvulkan_freedreno_store192.so \
+            out/libidroid_vulkan.so out/LICENSES.txt out/SHA256SUMS.txt \
+            --title "Turnip Adreno 660 alignment test ${{ github.run_number }}" \
+            --notes "Experimental Adreno 660 variants from Mesa main f5d813219c2d00367b1a594bc0f5b6e85fdef4e6 plus iDroid patches. gran96 reports the base tile width (96x16) as render-area granularity; gran192 conservatively reports twice the width (192x16) for one-byte-per-pixel passes; store192 sends ranges crossing tile edges through the blit path. Test only." \
             --prerelease
