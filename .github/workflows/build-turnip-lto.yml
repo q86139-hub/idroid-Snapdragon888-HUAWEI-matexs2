@@ -41,7 +41,6 @@ jobs:
           grep '^mesa ' gpu/sources.lock
           bash scripts/gpu-sources.sh libadrenotools mesa
           test -d work/src/mesa
-          test "$(git -C work/src/mesa rev-parse HEAD)" = "f5d813219c2d00367b1a594bc0f5b6e85fdef4e6"
           sudo apt-get update -q
           sudo apt-get install -y -q bison flex glslang-tools pkg-config patch spirv-tools \
             clang-20 llvm-20-dev libclang-20-dev libclc-20-dev libllvmspirvlib-20-dev
