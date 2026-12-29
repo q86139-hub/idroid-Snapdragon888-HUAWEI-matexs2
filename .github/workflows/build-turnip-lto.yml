@@ -1,0 +1,77 @@
+name: Build Turnip LTO test
+
+on:
+  push:
+    paths:
+      - .github/workflows/build-turnip-lto.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  turnip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack our source archive
+        run: |
+          unzip -q UltraDroid-MateXs2-source.zip -d src
+          SRC=$(find src -mindepth 1 -maxdepth 1 -type d | head -1)
+          mv "$SRC" repo
+          test -f repo/scripts/gpu-sources.sh
+
+      - name: Install Android NDK 29
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          [ -d "$NDK" ] || yes | "$SDKMANAGER" "ndk;$NDK_VERSION" >/dev/null
+          test -d "$NDK"
+          echo "ANDROID_NDK=$NDK" >> "$GITHUB_ENV"
+
+      - name: Fetch Mesa and install Mesa build dependencies
+        working-directory: repo
+        run: |
+          scripts/gpu-sources.sh libadrenotools mesa
+          test -d work/src/mesa
+          sudo apt-get update -q
+          sudo apt-get install -y -q bison flex glslang-tools pkg-config patch spirv-tools \
+            clang-20 llvm-20-dev libclang-20-dev libclc-20-dev libllvmspirvlib-20-dev
+          LLVM_CONFIG="$(command -v llvm-config-20 || echo /usr/lib/llvm-20/bin/llvm-config)"
+          test -x "$LLVM_CONFIG"
+          sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
+          python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
+
+      - name: Build Turnip with LTO and the Vulkan shim
+        working-directory: repo
+        run: |
+          sed -i 's/-Dbuildtype=release -Db_ndebug=true /-Dbuildtype=release -Db_ndebug=true -Db_lto=true /' scripts/build-gpu.sh
+          grep -n -- '-Db_lto=true' scripts/build-gpu.sh
+          PATH="$HOME/.local/bin:$PATH" PANVK=none scripts/build-gpu.sh driver
+          ls -l build/gpu/driver
+          mkdir -p ../out
+          cp build/gpu/driver/libvulkan_freedreno.so ../out/
+          cp build/gpu/driver/libidroid_vulkan.so ../out/
+          cp build/gpu/driver/LICENSES.txt ../out/
+          (cd ../out && sha256sum * > SHA256SUMS.txt)
+
+      - name: Upload Turnip test artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: turnip-lto-driver
+          path: out/
+
+      - name: Publish pre-release with the test libraries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="turnip-lto-${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$TAG" \
+            out/libvulkan_freedreno.so out/libidroid_vulkan.so out/LICENSES.txt out/SHA256SUMS.txt \
+            --title "Turnip LTO test ${{ github.run_number }}" \
+            --notes "Experimental Turnip built with -Db_lto=true from the pinned Mesa source and iDroid patches. Test artifact only; not a stable release." \
+            --prerelease
