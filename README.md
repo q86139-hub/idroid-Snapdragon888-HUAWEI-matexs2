@@ -5,6 +5,17 @@
 
 本仓库的目标是让 **华为 Mate Xs 2（PAL-AL00，骁龙 888 4G / SM8350，Adreno 660）在 HarmonyOS 4.2 上安装并运行 iDroid，而且使用 GPU 渲染**。
 
+## 当前实测可用的 GPU 配置（2026-12-29）
+
+在 Mate Xs 2 上，**新版 Mesa Turnip + 系统内存回退模式（Sysmem Fallback）、60 Hz、2× 渲染、360 pt、灵动岛关闭、Vulkan 提交线程开启**已能消除桌面图标黑条；Home Screen 连续 6 个来回滑动基准为 **59.3 fps**（逐秒区间 57.4–60.4 fps）。
+
+完整的设置值、驱动、应用/恢复脚本和复现方法见：
+
+- [GPU-CONFIG.md](GPU-CONFIG.md)（文字说明）
+- [UltraDroid-MateXs2-GPU-config.zip](UltraDroid-MateXs2-GPU-config.zip)（驱动、脚本、配置文件和基准脚本）
+
+这套配置使用的 Turnip 是从 Mesa main 重新编译的测试驱动，**不在当前的 `UltraDroid-MateXs2-v2000.apk` 中**；应用前请先看 GPU-CONFIG.md 的前置条件和驱动哈希要求。
+
 ## 适用设备与配置
 
 | 项目 | 要求 / 实测 |
@@ -64,7 +75,7 @@ Turnip preference: true
 
 - 新增 `GpuPreference`：`SM8325`、`SM8350`、`SM8350-AC`、`SM6475`、`ro.soc.model` 含 `888` 或主板/硬件名含 `lahaina` 时，Auto 模式优先尝试 APK 自带的 Turnip（`libvulkan_freedreno.so`）。
 - 失败后仍按原逻辑回退到系统驱动、Vulkan 1.1/1.2 adapter 和小下限模式。
-- 默认 Turnip 安全模式（禁用 UBWC）；系统启动后可在 **设置 → 显示与图形 → Turnip GPU 模式** 尝试 UBWC On + Flag Hint 以提升带宽。
+- 发布 APK 默认使用 Turnip 安全模式（禁用 UBWC）；在 Mate Xs 2 上，UBWC 模式会出现图标黑条/黑块，实测无黑条且能维持约 60 fps 的配置是 **系统内存回退模式（Sysmem）**，详见 [GPU-CONFIG.md](GPU-CONFIG.md)。
 - v0.13.0 的 GPU host 和 Metal bundle 直接复用官方 APK；本次没有重写 Mesa/Qualcomm 驱动。
 
 ### 4. 内核兼容判断
@@ -105,6 +116,7 @@ Turnip preference: true
 - 新 APK 的 `resources.arsc` 不压缩且对齐、zipalign 通过、aapt2 可解析、v1/v2/v3 签名校验通过。
 - 主 APK 的 68 个原生/资源条目与官方 v0.13.0 逐字节一致。
 - 新增 Java 测试 `KernelCompatTest`、`GpuPreferenceTest` 通过。
+- 在当前测试包（`dev.idroid.panel`，新版 Mesa Turnip 测试驱动）上验证了 Sysmem 配置：桌面图标无黑条，连续滑动基准 59.3 fps；公开 UltraDroid v2000 APK 尚不包含该测试驱动。
 
 **未验证 / 已知限制：**
 
