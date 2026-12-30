@@ -5,16 +5,13 @@
 
 本仓库的目标是让 **华为 Mate Xs 2（PAL-AL00，骁龙 888 4G / SM8350，Adreno 660）在 HarmonyOS 4.2 上安装并运行 iDroid，而且使用 GPU 渲染**。
 
-## 当前实测可用的 GPU 配置（2026-12-29）
+## 已集成到 APK 的 GPU 配置（2026-12-29 实测）
 
 在 Mate Xs 2 上，**新版 Mesa Turnip + 系统内存回退模式（Sysmem Fallback）、60 Hz、2× 渲染、360 pt、灵动岛关闭、Vulkan 提交线程开启**已能消除桌面图标黑条；Home Screen 连续 6 个来回滑动基准为 **59.3 fps**（逐秒区间 57.4–60.4 fps）。
 
-完整的设置值、驱动、应用/恢复脚本和复现方法见：
+这套配置和 Mesa main 编译的 `libvulkan_freedreno.so` 已集成进当前 Release 的 `UltraDroid-MateXs2-v2000.apk`（2026-12-30 替换重建；文件名与版本号仍为 2000 / `0.13.0-matexs2.6`）。在骁龙 888 / Adreno 660 上，首次运行默认就是这套配置；旧安装里已经保存的显式设置不会被覆盖。其他 SoC 保持原有默认值。
 
-- [GPU-CONFIG.md](GPU-CONFIG.md)（文字说明）
-- [UltraDroid-MateXs2-GPU-config.zip](UltraDroid-MateXs2-GPU-config.zip)（驱动、脚本、配置文件和基准脚本）
-
-这套配置使用的 Turnip 是从 Mesa main 重新编译的测试驱动，**不在当前的 `UltraDroid-MateXs2-v2000.apk` 中**；应用前请先看 GPU-CONFIG.md 的前置条件和驱动哈希要求。
+配置值和驱动已经在 `dev.idroid.panel` 测试包上真机验证（无黑条、滑动基准 59.3 fps）；本次集成到公开 UltraDroid 包完成了编译、打包、签名校验和 Java 测试，**没有重新上机验证**。完整记录、旧安装用的 ADB 应用/恢复脚本和基准脚本见 [GPU-CONFIG.md](GPU-CONFIG.md) 与 [UltraDroid-MateXs2-GPU-config.zip](UltraDroid-MateXs2-GPU-config.zip)。
 
 ## 适用设备与配置
 
@@ -62,21 +59,21 @@ Turnip preference: true
 
 - 之前用脚本重新组装 ZIP 时把 `resources.arsc` 重新压缩了。Android 11+ 要求资源表必须 **STORED（不压缩）且 4 字节对齐**，否则解析阶段就判 APK 无效。
 - 现在保留 aapt2 的 ZIP 条目属性；已验证 `resources.arsc` 的压缩方法为 0、数据偏移 4 字节对齐，`zipalign -c -p 4` 通过。
-- 主 APK 的 68 个原生库与资源文件与官方 v0.13.0 APK 逐字节一致（`libikernel.so`、`libfwprep.so`、`libgpuhost.so`、`libreims_vgpu.so`、`libvulkan_freedreno.so`、Metal bundle 等均未改动）。
+- 主 APK 从官方 v0.13.0 APK 复制了 68 个原生/资源条目；其中只有 `libvulkan_freedreno.so` 被替换为下面所述的新版 Mesa Turnip，其余 67 个逐字节一致（`libikernel.so`、`libfwprep.so`、`libgpuhost.so`、`libreims_vgpu.so`、Metal bundle 等未改动）。
 
 ### 2. 鸿蒙 4.2 安装兼容
 
 - `targetSdkVersion=31`（编译 Java 仍用 API 37 SDK，但打包时不写入 compileSdk 37 元数据；探测 APK 直接用 Android 12 / API 31 SDK 工具链构建）。
 - `minSdkVersion=26`。
-- 使用 **标准 Android Debug 证书**（`CN=Android Debug, O=Android, C=US`），**v1 + v2 + v3** 三种签名全部开启；不需要华为开发者证书、AGC 或企业签名。
+- 使用 **标准 Android Debug 证书**（`CN=Android Debug, O=Android, C=US`），v2 + v3 签名校验通过（minSdk 26，不需要 v1）；不需要华为开发者证书、AGC 或企业签名。
 - 注意：这是 Debug 签名，不能覆盖官方 iDroid；且包名独立，安装 UltraDroid 不会继承旧 iDroid 的数据/固件。
 
 ### 3. GPU：骁龙 888 / Adreno 660 优先使用自带 Mesa Turnip
 
 - 新增 `GpuPreference`：`SM8325`、`SM8350`、`SM8350-AC`、`SM6475`、`ro.soc.model` 含 `888` 或主板/硬件名含 `lahaina` 时，Auto 模式优先尝试 APK 自带的 Turnip（`libvulkan_freedreno.so`）。
 - 失败后仍按原逻辑回退到系统驱动、Vulkan 1.1/1.2 adapter 和小下限模式。
-- 发布 APK 默认使用 Turnip 安全模式（禁用 UBWC）；在 Mate Xs 2 上，UBWC 模式会出现图标黑条/黑块，实测无黑条且能维持约 60 fps 的配置是 **系统内存回退模式（Sysmem）**，详见 [GPU-CONFIG.md](GPU-CONFIG.md)。
-- v0.13.0 的 GPU host 和 Metal bundle 直接复用官方 APK；本次没有重写 Mesa/Qualcomm 驱动。
+- 在 Mate Xs 2 上，UBWC 模式会出现图标黑条/黑块；实测无黑条且能维持约 60 fps 的是 **系统内存回退模式（Sysmem Fallback）**。集成构建为骁龙 888 / Adreno 660 默认选择 Sysmem，并同时传入 `TU_DEBUG=sysmem,noubwc` 与 `MESA_VK_ENABLE_SUBMIT_THREAD=1`、把刷新率上限设为 60 Hz、界面大小设为 360 pt、渲染质量设为 2×、灵动岛默认关闭。
+- 集成构建的 `libvulkan_freedreno.so` 来自 Mesa main `f5d813219c2d00367b1a594bc0f5b6e85fdef4e6` 加 iDroid 的 Mesa 补丁（SHA-256 `def38653e25924505b4223c60952c31c96d8abb1d26779b9ef40e16515105aa0`）；除此之外，GPU host、Metal bundle 等仍直接复用官方 v0.13.0 APK。
 
 ### 4. 内核兼容判断
 
@@ -93,7 +90,7 @@ Turnip preference: true
 
 ## 安装
 
-1. 从本仓库 **Releases** 页面下载 `UltraDroid-MateXs2-v2000.apk`。
+1. 从本仓库 **Releases** 页面下载 `UltraDroid-MateXs2-v2000.apk`（2026-12-30 替换重建版，已集成最新 Turnip 和 Mate Xs 2 默认 GPU 配置）。
 2. 若安装了官方 iDroid 或旧的测试包，先卸载（或直接装成并存的 UltraDroid；两者包名不同，但调试签名也不允许升级覆盖）。
 3. 打开 UltraDroid，按首次设置走：
    - 处理器黄色提示可忽略继续（软件模拟 PAC/jscvt/sha3）；
@@ -113,15 +110,16 @@ Turnip preference: true
 **已验证：**
 
 - 探测 APK 在本机 PAL-AL00 实机成功安装、打开，取得上述内核、CPU、GPU 信息。
-- 新 APK 的 `resources.arsc` 不压缩且对齐、zipalign 通过、aapt2 可解析、v1/v2/v3 签名校验通过。
-- 主 APK 的 68 个原生/资源条目与官方 v0.13.0 逐字节一致。
+- 新 APK 的 `resources.arsc` 不压缩且对齐、zipalign 通过、aapt2 可解析、v2/v3 签名校验通过。
+- 主 APK 从官方复制的 68 个原生/资源条目中，除 `libvulkan_freedreno.so` 外的 67 个与官方 v0.13.0 逐字节一致；该 Turnip 使用已验证的新版 Mesa 构建。
 - 新增 Java 测试 `KernelCompatTest`、`GpuPreferenceTest` 通过。
-- 在当前测试包（`dev.idroid.panel`，新版 Mesa Turnip 测试驱动）上验证了 Sysmem 配置：桌面图标无黑条，连续滑动基准 59.3 fps；公开 UltraDroid v2000 APK 尚不包含该测试驱动。
+- 在当前测试包（`dev.idroid.panel`，新版 Mesa Turnip 测试驱动）上验证了 Sysmem 配置：桌面图标无黑条，连续滑动基准 59.3 fps。
+- 公开 UltraDroid v2000 的集成构建已通过编译、打包与签名校验，且应用默认值测试通过；集成后的公开 APK 没有重新上机验证。
 
 **未验证 / 已知限制：**
 
 - UltraDroid 主 APK 的完整首次启动、iOS 固件准备/开机过程尚未公开验证；如失败请提供应用内导出的日志。
-- Adreno 660 的 GPU 渲染在其它机型上有“能出图但偏慢”的报告（iDroid #1608）；本次解决的是强制走 Turnip 和安装/首轮探测，不保证 60fps。
+- Adreno 660 的 GPU 渲染在其它机型上有“能出图但偏慢”的报告（iDroid #1608）；当前 Sysmem 配置在测试包上滑动基准为 59.3 fps，但不保证所有场景稳定 60 fps。
 - 其它骁龙 888 机型、其它 HarmonyOS 版本、其它内核未测试；如内核启用了 PAuth 又没有密钥控制 prctl，则不支持。
 
 ## 许可与商标

@@ -1,6 +1,6 @@
 # Mate Xs 2 GPU 可用配置：Sysmem + 新版 Mesa Turnip
 
-**记录日期：2026-12-29。** 适用于 **HUAWEI Mate Xs 2（PAL-AL00，SM8350，Adreno 660，HarmonyOS 4.2 / Android 12）** 上基于 iDroid v0.13.0 的 UltraDroid / 测试包。
+**记录日期：2026-12-29。2026-12-30 已集成进公开 Release 的 `UltraDroid-MateXs2-v2000.apk`（替换重建，版本号仍为 2000 / `0.13.0-matexs2.6`）。** 适用于 **HUAWEI Mate Xs 2（PAL-AL00，SM8350，Adreno 660，HarmonyOS 4.2 / Android 12）** 上基于 iDroid v0.13.0 的 UltraDroid / 测试包。
 
 这是当前真机上已验证“无黑条”的一套 GPU 配置存档。它**只包含 GPU 和显示设置、屏幕性能基准、以及测试过的 Turnip 驱动**；不包含 iOS 固件、iAuth/App Store、Apple 账号、应用数据、设备备份或签名密钥。
 
@@ -18,20 +18,20 @@
 | 界面选项 | 选择的值为 | 内部键 / 值 |
 | --- | --- | --- |
 | GPU 驱动 | **Turnip** | `gpu_driver_mode=TURNIP` |
-| Turnip GPU 模式 | **系统内存回退模式**（英文 `Sysmem Fallback`） | `turnip_mode=SYSMEM`；启动参数 `TU_DEBUG=sysmem,noubwc` |
+| Turnip GPU 模式 | **系统内存回退模式**（英文 `Sysmem Fallback`） | `turnip_mode=SYSMEM`；启动参数 `TU_DEBUG=sysmem,noubwc` 和 `MESA_VK_ENABLE_SUBMIT_THREAD=1` |
 | 刷新率 | **60 Hz** | `refresh_mode=HZ60` |
 | 界面大小 | **360 pt** | `shared_prefs/phone-display.xml` 的 `points=360` |
 | 渲染质量 | **2×** | 同一文件的 `scale=2`，`boot-scale=2` |
 | 灵动岛 / Dynamic Island | **关闭** | `dynamic_island_mode=off` |
 
-另外，**`files/gpu-host.args`** 需要写入：
+在旧版 APK/测试包里，**`files/gpu-host.args`** 还需要写入：
 
 ```text
 --env
 MESA_VK_ENABLE_SUBMIT_THREAD=1
 ```
 
-这一项没有对应的界面开关；可以用本包的 `apply_gpu_config.py` 写入，或手动通过 ADB 写入。测试和上面的帧率数字是在该项**开启**时得到的。
+集成后的 APK 已把 `MESA_VK_ENABLE_SUBMIT_THREAD=1` 作为 Sysmem 模式的一部分传入，不再需要这个文件。旧包可以用本包的 `apply_gpu_config.py` 写入，或手动通过 ADB 写入；测试和上面的帧率数字是在该项**开启**时得到的。
 
 > 界面文案对照：简体中文为“GPU 驱动 / Turnip GPU 模式 / 系统内存回退模式 / 刷新率 / 界面大小 / 渲染质量 / 灵动岛”；英文为 “GPU driver / Turnip GPU mode / Sysmem Fallback / Refresh rate / Interface size / Rendering quality / Dynamic Island”。
 
@@ -60,13 +60,17 @@ def38653e25924505b4223c60952c31c96d8abb1d26779b9ef40e16515105aa0  driver/libvulk
 
 ## 如何应用
 
-### 前置条件
+### 集成 APK 的默认行为
+
+2026-12-30 起，Release 中的 `UltraDroid-MateXs2-v2000.apk` 已包含本驱动和默认配置：骁龙 888 / Adreno 660 首次运行（或对应偏好为空）时默认使用 Turnip + Sysmem + 60 Hz + 2× + 360 pt + 灵动岛关闭。旧安装里已经保存的设置不会被覆盖。此时无需再运行下面的 ADB 步骤；它们用于旧版 APK、核对当前值或恢复备份。
+
+### 旧安装 / 手动重新打包的前置条件
 
 1. 手机已安装基于 iDroid v0.13.0 的包：当前真机测试用的是旧测试包 `dev.idroid.panel`；本仓库的公开 UltraDroid 包名是 `io.github.q86139hub.ultradroid`。
 2. 已安装的 APK 内已经包含上面这个 SHA-256 的 **新版 Turnip**（`lib/arm64-v8a/libvulkan_freedreno.so`）。脚本会检查它；不一致时会拒绝应用，除非加 `--force`。
 3. 电脑有 Python 3.10+、`adb`，手机已连接并允许 USB 调试。
 
-> **注意：** 仓库已有的 `UltraDroid-MateXs2-v2000.apk` 仍使用官方 v0.13.0 自带的旧 Turnip，不含本包的新驱动。要完整复现本配置，需要把本包的 `driver/libvulkan_freedreno.so` 放进一个基于 v0.13.0 的 APK 中重新打包并签名；打包时必须保留 `resources.arsc` 为 **STORED 且 4 字节对齐**，否则 Android 11+ 会判为无效安装包。本配置包不包含重新打包好的 APK。
+> **旧 APK：** 如果手上的 APK 仍使用官方 v0.13.0 的旧 Turnip，就要把本包的 `driver/libvulkan_freedreno.so` 放进一个基于 v0.13.0 的 APK 中重新打包并签名；打包时必须保留 `resources.arsc` 为 **STORED 且 4 字节对齐**，否则 Android 11+ 会判为无效安装包。本配置包本身不包含 APK；集成好的 APK 请下载 Release 中的 `UltraDroid-MateXs2-v2000.apk`。
 
 ### 方式 A：ADB 脚本（推荐，能同时写入 `gpu-host.args`）
 
@@ -93,7 +97,7 @@ python apply_gpu_config.py --adb "C:\path\toadb.exe" --package dev.idroid.panel 
 
 ### 方式 B：只在界面里手动设置
 
-在 iDroid 的 Android 设置中进入 **显示与图形**，按上表把驱动器、Turnip 模式、刷新率、界面大小、渲染质量和灵动岛设好；然后**完全关闭并重新打开 iDroid**（只退出 iOS 桌面不够）。界面里无法设置 `gpu-host.args`，所以这种方式不会开启 `MESA_VK_ENABLE_SUBMIT_THREAD=1`；要完整复现基准配置，请用方式 A 写入该文件。
+在 iDroid 的 Android 设置中进入 **显示与图形**，按上表把驱动、Turnip 模式、刷新率、界面大小、渲染质量和灵动岛设好；然后**完全关闭并重新打开 iDroid**（只退出 iOS 桌面不够）。集成后的 APK 在选择 Sysmem 时自动带上 `MESA_VK_ENABLE_SUBMIT_THREAD=1`；旧版 APK 的界面不能设置该项，请用方式 A 写入 `gpu-host.args`。
 
 ## 复现帧率测量
 
